@@ -1,116 +1,46 @@
 
-import os
-import csv
-import json
-import math
-import urllib.request
-import urllib.parse
-from pathlib import Path
+name: DK Barbar Monitor
 
-WORLD = "https://skp11.divoke-kmene.sk"
-MAP_URL = WORLD + "/map/village.txt"
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
 
-CENTER_X = 560
-CENTER_Y = 557
-RADIUS = 20
+permissions:
+  contents: write
 
-TOKEN = os.environ["TELEGRAM_BOT_TOKEN"].strip()
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
+concurrency:
+  group: dk-monitor
+  cancel-in-progress: false
 
-STATE_FILE = Path("villages.json")
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
 
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
-def send_telegram(message):
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    data = urllib.parse.urlencode({
-        "chat_id": CHAT_ID,
-        "text": message,
-        "disable_web_page_preview": "true"
-    }).encode()
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-    with urllib.request.urlopen(url, data=data, timeout=30) as response:
-        result = json.load(response)
-        if not result.get("ok"):
-            raise RuntimeError("Telegram notification failed")
+      - name: Check villages
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python monitor.py
 
-
-def get_villages():
-    with urllib.request.urlopen(MAP_URL, timeout=60) as response:
-        data = response.read().decode("utf-8-sig")
-
-    villages = {}
-
-    for row in csv.reader(data.splitlines()):
-        if len(row) < 6:
-            raise ValueError("Invalid map data")
-
-        village_id = row[0]
-        x = int(row[2])
-        y = int(row[3])
-        owner = int(row[4])
-        points = int(row[5])
-
-        distance = math.hypot(x - CENTER_X, y - CENTER_Y)
-
-        if distance <= RADIUS:
-            villages[village_id] = {
-                "x": x,
-                "y": y,
-                "owner": owner,
-                "points": points,
-                "distance": round(distance, 2)
-            }
-
-    if not villages:
-        raise RuntimeError("No villages found in monitored area")
-
-    return villages
-
-
-def main():
-    current = get_villages()
-
-    if STATE_FILE.exists():
-        previous = json.loads(STATE_FILE.read_text())
-
-        for village_id, village in current.items():
-            if village["owner"] != 0:
-                continue
-
-            old = previous.get(village_id)
-
-            if old is None:
-                title = "Nova barbarska vesnice!"
-            elif old["owner"] != 0:
-                title = "Vesnice se zmenila na barbarskou!"
-            else:
-                continue
-
-            message = (
-                f"🏰 {title}\n\n"
-                f"📍 Souradnice: {village['x']}|{village['y']}\n"
-                f"⭐ Body: {village['points']}\n"
-                f"📏 Vzdalenost: {village['distance']} poli\n\n"
-                f"{WORLD}/game.php?screen=info_village&id={village_id}"
-            )
-
-            send_telegram(message)
-
-    else:
-        count = sum(v["owner"] == 0 for v in current.values())
-
-        send_telegram(
-            "✅ DK Casual 11 - monitoring aktivovan\n\n"
-            "📍 Stred: 560|557\n"
-            "📏 Radius: 20 poli\n"
-            f"🏰 Existujici barbarske vesnice: {count}"
-        )
-
-    STATE_FILE.write_text(
-        json.dumps(current, indent=2),
-        encoding="utf-8"
-    )
-
-
-if __name__ == "__main__":
-    main()
+      - name: Save village state
+        run: |
+          git config user.name "DK Monitor"
+          git config user.email "monitor@users.noreply.github.com"
+          git add villages.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update village state"
+            git pull --rebase origin main
+            git push origin main
+          fi
