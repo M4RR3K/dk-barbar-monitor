@@ -20,6 +20,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -38,5 +41,6 @@ jobs:
           git add villages.json
           if ! git diff --cached --quiet; then
             git commit -m "Update village state"
-            git push
+            git pull --rebase origin main
+            git push origin main
           fi
