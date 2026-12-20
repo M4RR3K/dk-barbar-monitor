@@ -14,8 +14,8 @@ CENTER_X = 560
 CENTER_Y = 557
 RADIUS = 20
 
-TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+TOKEN = os.environ["TELEGRAM_BOT_TOKEN"].strip()
+CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 
 STATE_FILE = Path("villages.json")
 
