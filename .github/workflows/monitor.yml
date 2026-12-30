@@ -2,8 +2,6 @@
 name: DK Barbar Monitor
 
 on:
-  schedule:
-    - cron: '53 * * * *'
   workflow_dispatch:
 
 permissions:
